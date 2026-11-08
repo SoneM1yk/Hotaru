@@ -19,11 +19,17 @@ endfunction()
 # Backend result tests.
 hotaru_add_test(backend_result_test backend_result_test.cpp)
 
+# Resource handle and manager tests.
+hotaru_add_test(resource_manager_test resource_manager_test.cpp)
+
 # Vulkan initialization and swapchain tests.
 hotaru_add_test(vulkan_init_test vulkan_init_test.cpp)
 
 # Vulkan pipeline tests.
 hotaru_add_test(vulkan_pipeline_test vulkan_pipeline_test.cpp)
+
+# Vulkan buffer tests.
+hotaru_add_test(vulkan_buffer_test vulkan_buffer_test.cpp)
 
 # Vulkan triangle tests.
 hotaru_add_test(vulkan_triangle_test vulkan_triangle_test.cpp)

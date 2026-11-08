@@ -12,6 +12,9 @@
 
 #include <spdlog/spdlog.h>
 #include <volk.h>
+#define VMA_VULKAN_HEADERS_ALREADY_INCLUDED
+#define VMA_IMPLEMENTATION
+#include <vk_mem_alloc.h>
 
 namespace hotaru
 {
@@ -187,6 +190,10 @@ struct VulkanContext::Impl
 
     void Destroy() noexcept
     {
+        if (allocator != VK_NULL_HANDLE) {
+            vmaDestroyAllocator(allocator);
+        }
+
         if (device != VK_NULL_HANDLE) {
             vkDestroyDevice(device, nullptr);
             device = VK_NULL_HANDLE;
@@ -228,6 +235,9 @@ struct VulkanContext::Impl
     uint32_t graphics_queue_family = VK_QUEUE_FAMILY_IGNORED;
     uint32_t api_version = VK_API_VERSION_1_0;
     std::vector<QueueInfo> queues;
+    VkCommandPool command_pool = VK_NULL_HANDLE;
+    ::VmaAllocator allocator = VK_NULL_HANDLE;
+
     bool dynamic_rendering_enabled = false;
     bool dynamic_rendering_extension = false;
     bool validation_enabled = false;
@@ -291,6 +301,16 @@ bool VulkanContext::DynamicRenderingEnabled() const noexcept
     return impl_->dynamic_rendering_enabled;
 }
 
+VmaAllocator VulkanContext::Allocator() const noexcept
+{
+    return impl_->allocator;
+}
+
+VkCommandPool VulkanContext::CommandPool() const noexcept
+{
+    return impl_->command_pool;
+}
+
 Status VulkanContext::Init()
 {
     if (volkInitialize() != VK_SUCCESS) {
@@ -298,24 +318,23 @@ Status VulkanContext::Init()
                        "Volk loader initialization failed");
     }
 
-    if (Status status = CreateInstance(); !status) {
+    if (Status status = CreateInstance()
+        .and_then([this] { 
+            volkLoadInstance(impl_->instance); 
+            return Status{}; })
+        .and_then([this] { return SetupDebugMessenger(); })
+        .and_then([this] { return PickPhysicalDevice(); })
+        .and_then([this] { return CreateLogicalDevice(); })
+        .and_then([this] { 
+            volkLoadDevice(impl_->device);
+            return Status{}; })
+        .and_then([this] { return InitializeAllocator(); })
+        .and_then([this] { return InitializeCommandPool(); });
+        !status
+    ) {
         impl_->Destroy();
         return status;
     }
-    volkLoadInstance(impl_->instance);
-    if (Status status = SetupDebugMessenger(); !status) {
-        impl_->Destroy();
-        return status;
-    }
-    if (Status status = PickPhysicalDevice(); !status) {
-        impl_->Destroy();
-        return status;
-    }
-    if (Status status = CreateLogicalDevice(); !status) {
-        impl_->Destroy();
-        return status;
-    }
-    volkLoadDevice(impl_->device);
 
     SPDLOG_INFO("Vulkan backend initialized (surface: {})",
                 SurfaceTypeName(impl_->surface_type));
@@ -691,6 +710,47 @@ Status VulkanContext::CreateLogicalDevice()
     if (impl_->graphics_queue == VK_NULL_HANDLE) {
         return Failure(ErrorCode::InitializationFailed,
                        "Failed to retrieve the Vulkan graphics queue");
+    }
+
+    return {};
+}
+
+Status VulkanContext::InitializeAllocator()
+{
+    // VMA loads its Vulkan entry points dynamically, so it needs the
+    // function pointers that volk resolved for this device.
+    VmaVulkanFunctions vulkan_functions {
+        .vkGetInstanceProcAddr = vkGetInstanceProcAddr,
+        .vkGetDeviceProcAddr = vkGetDeviceProcAddr,
+    };
+
+    VmaAllocatorCreateInfo create_info {
+        .physicalDevice = impl_->physical_device,
+        .device = impl_->device,
+        .pVulkanFunctions = &vulkan_functions,
+        .instance = Instance(),
+        .vulkanApiVersion = impl_->api_version,
+    };
+    if (vmaCreateAllocator(&create_info, &impl_->allocator) != VK_SUCCESS) {
+        return Failure(ErrorCode::InitializationFailed,
+            "Failed to initialize allocator");
+    }
+
+    return {};
+}
+
+Status VulkanContext::InitializeCommandPool()
+{
+    VkCommandPoolCreateInfo create_info {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = 0,
+        .queueFamilyIndex = GraphicsQueueFamily(),
+    };
+
+    if (vkCreateCommandPool(Device(), &create_info, 
+            nullptr, &impl_->command_pool) != VK_SUCCESS) {
+        return Failure(ErrorCode::InitializationFailed, 
+            "Failed to create vulkan command pool!");
     }
 
     return {};

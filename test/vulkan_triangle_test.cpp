@@ -7,6 +7,8 @@
 
 #include <hotaru/engine.h>
 #include <hotaru/renderer.h>
+#include <hotaru/scene.h>
+#include <hotaru/entity.h>
 
 #include <chrono>
 
@@ -55,6 +57,11 @@ TEST(VulkanTriangleTest, DrawTriangle)
         ASSERT_NE(view, nullptr);
         hotaru::Renderer* renderer = engine->CreateRenderer();
         ASSERT_NE(renderer, nullptr);
+
+        hotaru::Scene* scene = engine->CreateScene();
+        hotaru::Entity* cube = scene->AddEntity("cube");
+
+        
 
         constexpr auto kDisplayDuration = std::chrono::seconds(3);
         const auto deadline = std::chrono::steady_clock::now() +

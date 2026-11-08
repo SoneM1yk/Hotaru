@@ -1,14 +1,12 @@
 #pragma once
 
-#include <hotaru/config.h>
-#include <hotaru/result.h>
 #include <hotaru/view.h>
-#include <hotaru/camera.h>
 #include <memory>
 
 namespace hotaru {
 
 class Swapchain;
+class SceneImpl;
 
 class ViewImpl : public View
 {
@@ -20,9 +18,11 @@ public:
     Camera* GetCamera() const override;
     Status Resize(const Extent& ext) override;
 
+    void SetScene(Scene* scene) override;
+
 private:
-    struct Impl;
-    std::unique_ptr<Impl> impl_;
+    std::unique_ptr<Swapchain> swapchain_;
+    SceneImpl* scene_;
 };
 
 }

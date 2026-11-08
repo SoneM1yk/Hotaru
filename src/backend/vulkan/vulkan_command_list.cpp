@@ -2,30 +2,43 @@
 
 #include "vulkan_pipeline.h"
 #include "vulkan_context.h"
-#include "vulkan_frame.h"
+#include "vulkan_swapchain.h"
+#include "vulkan_buffer.h"
 
 #include <hotaru/result.h>
 
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace hotaru {
 
 struct VulkanCommandList::Impl
 {
-    explicit Impl(std::shared_ptr<VulkanContext> context)
-        : context(std::move(context))
-    {}
+    explicit Impl(std::shared_ptr<VulkanContext> ctx)
+        : context(std::move(ctx))
+    {
+        command_pool = context->CommandPool();
+    }
 
-    ~Impl() {
-        vkDestroyCommandPool(context->Device(), command_pool, nullptr);
+    ~Impl()
+    {
+        if (command_buffer != VK_NULL_HANDLE &&
+            command_pool != VK_NULL_HANDLE) {
+            vkFreeCommandBuffers(context->Device(), command_pool, 1,
+                &command_buffer);
+        }
     }
 
     std::shared_ptr<VulkanContext> context;
     bool recording = false;
     bool in_render_pass = false;
     bool pipeline_bound = false;
-    VulkanFrame* frame = nullptr;
+    bool index_buffer_bound = false;
+    std::optional<Frame> frame;
+    VulkanSwapchain* swapchain = nullptr;
+    VulkanSwapchain::ImageState image_state{};
     Status error;
 
     VkCommandPool command_pool = VK_NULL_HANDLE;
@@ -36,6 +49,29 @@ struct VulkanCommandList::Impl
         if (!error) {
             error = Failure(code, std::move(message));
         }
+    }
+
+    [[nodiscard]] const VulkanBuffer* ResolveBuffer(
+        const Buffer* buffer, BufferUsage usage, std::string_view label)
+    {
+        if (buffer == nullptr) {
+            Fail(ErrorCode::InvalidArgument,
+                std::string(label) + " is null!");
+            return nullptr;
+        }
+        if (buffer->Usage() != usage) {
+            Fail(ErrorCode::InvalidArgument,
+                std::string(label) + " has the wrong usage!");
+            return nullptr;
+        }
+
+        const auto* vk_buffer = dynamic_cast<const VulkanBuffer*>(buffer);
+        if (vk_buffer == nullptr) {
+            Fail(ErrorCode::InvalidArgument,
+                std::string(label) + " belongs to a different backend!");
+            return nullptr;
+        }
+        return vk_buffer;
     }
 };
 
@@ -51,18 +87,6 @@ Result<std::unique_ptr<CommandList>> VulkanCommandList::Create(
     std::unique_ptr<VulkanCommandList> command_list{
         new VulkanCommandList(context)};
     
-    VkCommandPoolCreateInfo create_info {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-        .flags = 0,
-        .queueFamilyIndex = context->GraphicsQueueFamily(),
-    };
-
-    if (vkCreateCommandPool(context->Device(), &create_info, 
-            nullptr, &command_list->impl_->command_pool) != VK_SUCCESS) {
-        return Failure(ErrorCode::InitializationFailed, 
-            "Failed to create vulkan command pool!");
-    }
-
     VkCommandBufferAllocateInfo alloc_info {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
         .commandPool = command_list->impl_->command_pool,
@@ -104,7 +128,7 @@ void VulkanCommandList::Begin()
         .pInheritanceInfo = nullptr,
     };
 
-    if (vkBeginCommandBuffer(impl_->command_buffer, 
+    if (vkBeginCommandBuffer(impl_->command_buffer,
             &begin_info) != VK_SUCCESS) {
         impl_->Fail(ErrorCode::RuntimeError,
             "Failed to begin command buffer!");
@@ -112,6 +136,7 @@ void VulkanCommandList::Begin()
     }
 
     impl_->recording = true;
+    impl_->index_buffer_bound = false;
 }
 
 void VulkanCommandList::End()
@@ -136,7 +161,7 @@ void VulkanCommandList::End()
 }
 
 void VulkanCommandList::BeginRenderPass(
-    Frame* frame, const RenderPassDesc& desc)
+    const Frame& frame, const RenderPassDesc& desc)
 {
     if (!impl_->recording) {
         impl_->Fail(ErrorCode::InvalidState,
@@ -149,14 +174,20 @@ void VulkanCommandList::BeginRenderPass(
         return;
     }
 
-    auto* vk_frame = dynamic_cast<VulkanFrame*>(frame);
-    if (vk_frame == nullptr) {
+    auto* swapchain = dynamic_cast<VulkanSwapchain*>(frame.swapchain);
+    if (swapchain == nullptr) {
         impl_->Fail(ErrorCode::InvalidArgument,
             "Frame belongs to a different backend!");
         return;
     }
 
-    const VkImageLayout old_layout = vk_frame->ImageLayout();
+    auto image_state = swapchain->GetImageState(frame);
+    if (!image_state) {
+        impl_->Fail(image_state.error().code, image_state.error().message);
+        return;
+    }
+
+    const VkImageLayout old_layout = image_state->layout;
     VkImageMemoryBarrier barrier {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
         .srcAccessMask = old_layout == VK_IMAGE_LAYOUT_UNDEFINED
@@ -167,7 +198,7 @@ void VulkanCommandList::BeginRenderPass(
         .newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image = vk_frame->Image(),
+        .image = image_state->image,
         .subresourceRange = {
             .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
             .baseMipLevel = 0,
@@ -183,11 +214,15 @@ void VulkanCommandList::BeginRenderPass(
             : VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
         0, 0, nullptr, 0, nullptr, 1, &barrier);
-    vk_frame->SetImageLayout(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    if (Status status = swapchain->SetImageLayout(
+            frame, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL); !status) {
+        impl_->Fail(status.error().code, status.error().message);
+        return;
+    }
 
     VkRenderingAttachmentInfo color_attachment {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = vk_frame->ImageView(),
+        .imageView = image_state->view,
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .loadOp = desc.clear ? VK_ATTACHMENT_LOAD_OP_CLEAR
                              : VK_ATTACHMENT_LOAD_OP_LOAD,
@@ -209,8 +244,8 @@ void VulkanCommandList::BeginRenderPass(
         .renderArea = {
             .offset = {0, 0},
             .extent = {
-                vk_frame->Desc().extent.width,
-                vk_frame->Desc().extent.height,
+                frame.desc.extent.width,
+                frame.desc.extent.height,
             },
         },
         .layerCount = 1,
@@ -222,29 +257,31 @@ void VulkanCommandList::BeginRenderPass(
     VkViewport viewport {
         .x = 0.0f,
         .y = 0.0f,
-        .width = static_cast<float>(vk_frame->Desc().extent.width),
-        .height = static_cast<float>(vk_frame->Desc().extent.height),
+        .width = static_cast<float>(frame.desc.extent.width),
+        .height = static_cast<float>(frame.desc.extent.height),
         .minDepth = 0.0f,
         .maxDepth = 1.0f,
     };
     VkRect2D scissor {
         .offset = {0, 0},
         .extent = {
-            vk_frame->Desc().extent.width,
-            vk_frame->Desc().extent.height,
+            frame.desc.extent.width,
+            frame.desc.extent.height,
         },
     };
     vkCmdSetViewport(impl_->command_buffer, 0, 1, &viewport);
     vkCmdSetScissor(impl_->command_buffer, 0, 1, &scissor);
 
-    impl_->frame = vk_frame;
+    impl_->frame = frame;
+    impl_->swapchain = swapchain;
+    impl_->image_state = *image_state;
     impl_->in_render_pass = true;
     impl_->pipeline_bound = false;
 }
 
 void VulkanCommandList::EndRenderPass()
 {
-    if (!impl_->in_render_pass || impl_->frame == nullptr) {
+    if (!impl_->in_render_pass || !impl_->frame.has_value()) {
         impl_->Fail(ErrorCode::InvalidState,
             "No render pass is active!");
         return;
@@ -260,7 +297,7 @@ void VulkanCommandList::EndRenderPass()
         .newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image = impl_->frame->Image(),
+        .image = impl_->image_state.image,
         .subresourceRange = {
             .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
             .baseMipLevel = 0,
@@ -274,9 +311,15 @@ void VulkanCommandList::EndRenderPass()
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
         VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
         0, 0, nullptr, 0, nullptr, 1, &barrier);
-    impl_->frame->SetImageLayout(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    if (Status status = impl_->swapchain->SetImageLayout(
+            *impl_->frame, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR); !status) {
+        impl_->Fail(status.error().code, status.error().message);
+        return;
+    }
 
-    impl_->frame = nullptr;
+    impl_->frame.reset();
+    impl_->swapchain = nullptr;
+    impl_->image_state = {};
     impl_->in_render_pass = false;
     impl_->pipeline_bound = false;
 }
@@ -306,10 +349,43 @@ void VulkanCommandList::BindPipeline(const Pipeline* pipeline)
     impl_->pipeline_bound = true;
 }
 
-void VulkanCommandList::BindVertexBuffer()
+void VulkanCommandList::BindVertexBuffer(const Buffer* buffer)
 {
-    impl_->Fail(ErrorCode::Unsupported,
-        "Vulkan vertex buffer binding is not implemented yet");
+    if (!impl_->recording) {
+        impl_->Fail(ErrorCode::InvalidState,
+            "Command buffer is not recording!");
+        return;
+    }
+
+    const VulkanBuffer* vk_buffer = impl_->ResolveBuffer(
+        buffer, BufferUsage::VERTEX, "Vertex buffer");
+    if (vk_buffer == nullptr) {
+        return;
+    }
+
+    const VkBuffer native = vk_buffer->NativeHandle();
+    const VkDeviceSize offset = 0;
+    vkCmdBindVertexBuffers(impl_->command_buffer, 0, 1, &native, &offset);
+}
+
+void VulkanCommandList::BindIndexBuffer(const Buffer* buffer)
+{
+    if (!impl_->recording) {
+        impl_->Fail(ErrorCode::InvalidState,
+            "Command buffer is not recording!");
+        return;
+    }
+
+    const VulkanBuffer* vk_buffer = impl_->ResolveBuffer(
+        buffer, BufferUsage::INDEX, "Index buffer");
+    if (vk_buffer == nullptr) {
+        return;
+    }
+
+    // Public Mesh indices are uint32_t.
+    vkCmdBindIndexBuffer(impl_->command_buffer, vk_buffer->NativeHandle(),
+        0, VK_INDEX_TYPE_UINT32);
+    impl_->index_buffer_bound = true;
 }
 
 void VulkanCommandList::Draw(uint32_t vertex_count, uint32_t first_vertex)
@@ -325,6 +401,38 @@ void VulkanCommandList::Draw(uint32_t vertex_count, uint32_t first_vertex)
         return;
     }
     vkCmdDraw(impl_->command_buffer, vertex_count, 1, first_vertex, 0);
+}
+
+void VulkanCommandList::DrawIndexed(
+    uint32_t index_count, uint32_t first_index)
+{
+    if (!impl_->in_render_pass) {
+        impl_->Fail(ErrorCode::InvalidState,
+            "DrawIndexed requires an active render pass!");
+        return;
+    }
+    if (!impl_->pipeline_bound) {
+        impl_->Fail(ErrorCode::InvalidState,
+            "DrawIndexed requires a bound pipeline!");
+        return;
+    }
+    if (!impl_->index_buffer_bound) {
+        impl_->Fail(ErrorCode::InvalidState,
+            "DrawIndexed requires a bound index buffer!");
+        return;
+    }
+    vkCmdDrawIndexed(impl_->command_buffer, index_count, 1, first_index, 0, 0);
+}
+
+void VulkanCommandList::CopyBuffer(VkBuffer src, VkBuffer dst,
+    VkDeviceSize size)
+{
+    VkBufferCopy copy_region = {
+        .srcOffset = 0,
+        .dstOffset = 0,
+        .size = size
+    };
+    vkCmdCopyBuffer(impl_->command_buffer, src, dst, 1, &copy_region);
 }
 
 } // namespace hotaru

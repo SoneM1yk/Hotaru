@@ -1,6 +1,6 @@
 #pragma once
 
-#include "hotaru/config.h"
+#include <hotaru/config.h>
 #include <hotaru/result.h>
 
 #include <cstdint>
@@ -8,6 +8,9 @@
 #include <span>
 
 #include <volk.h>
+
+struct VmaAllocator_T;
+using VmaAllocator = VmaAllocator_T*;
 
 namespace hotaru {
 
@@ -32,11 +35,13 @@ public:
     [[nodiscard]] VkInstance Instance() const noexcept;
     [[nodiscard]] VkPhysicalDevice PhysicalDevice() const noexcept;
     [[nodiscard]] VkDevice Device() const noexcept;
+    [[nodiscard]] VmaAllocator Allocator() const noexcept;
     [[nodiscard]] uint32_t GraphicsQueueFamily() const noexcept;
     [[nodiscard]] VkQueue GraphicsQueue() const noexcept;
     [[nodiscard]] std::span<const QueueInfo> Queues() const noexcept;
     [[nodiscard]] SurfaceType RequestedSurfaceType() const noexcept;
     [[nodiscard]] bool DynamicRenderingEnabled() const noexcept;
+    [[nodiscard]] VkCommandPool CommandPool() const noexcept;
 
 private:
     explicit VulkanContext(SurfaceType surface_type);
@@ -46,6 +51,8 @@ private:
     Status SetupDebugMessenger();
     Status PickPhysicalDevice();
     Status CreateLogicalDevice();
+    Status InitializeAllocator();
+    Status InitializeCommandPool();
 
     struct Impl;
     std::unique_ptr<Impl> impl_;

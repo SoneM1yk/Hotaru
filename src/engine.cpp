@@ -1,7 +1,9 @@
 #include "backend/driver.h"
+#include "backend/swapchain.h"
 
 #include "renderer.h"
 #include "view.h"
+#include "ecs/scene.h"
 
 #include <hotaru/config.h>
 #include <hotaru/engine.h>
@@ -19,6 +21,7 @@ struct Engine::Impl
     std::unique_ptr<Driver> driver;
     std::unique_ptr<RendererImpl> renderer;
     std::vector<std::unique_ptr<ViewImpl>> views;
+    std::vector<std::unique_ptr<SceneImpl>> scenes;
 };
 
 Engine::Engine()
@@ -72,6 +75,13 @@ Renderer* Engine::CreateRenderer()
     }
 
     return impl_->renderer.get();
+}
+
+Scene* Engine::CreateScene()
+{
+    std::unique_ptr<SceneImpl> scene = std::make_unique<SceneImpl>();
+    impl_->scenes.push_back(std::move(scene));
+    return impl_->scenes.back().get();
 }
 
 } // namespace hotaru

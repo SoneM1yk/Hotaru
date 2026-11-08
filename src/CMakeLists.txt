@@ -34,8 +34,27 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     hotaru_shader_headers
 )
 
+if(TARGET volk::volk)
+    get_target_property(HOTARU_VOLK_DEFINITIONS
+        volk::volk INTERFACE_COMPILE_DEFINITIONS)
+    if(HOTARU_VOLK_DEFINITIONS)
+        list(REMOVE_ITEM HOTARU_VOLK_DEFINITIONS
+            VK_USE_PLATFORM_XLIB_KHR
+            VK_USE_PLATFORM_XCB_KHR)
+        set_target_properties(volk::volk PROPERTIES
+            INTERFACE_COMPILE_DEFINITIONS "${HOTARU_VOLK_DEFINITIONS}")
+    endif()
+endif()
+
+if(BUILD_VULKAN)
+find_package(VulkanMemoryAllocator CONFIG REQUIRED)
+target_link_libraries(${PROJECT_NAME} PRIVATE
+    GPUOpen::VulkanMemoryAllocator
+)
+endif()
+
 # Compile Definitions
-if(ENABLE_PROFILE) 
+if(ENABLE_PROFILE)
     target_compile_definitions(${PROJECT_NAME}
         PRIVATE ENABLE_PROFILE)
 endif()

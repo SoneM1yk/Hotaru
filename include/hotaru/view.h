@@ -6,6 +6,7 @@
 namespace hotaru {
 
 class Camera;
+class Scene;
 
 class View 
 {
@@ -14,6 +15,8 @@ public:
 
     virtual Camera* GetCamera() const = 0;
     virtual Status Resize(const Extent& ext) = 0;
+
+    virtual void SetScene(Scene* scene) = 0;
 };
 
 } // namespace hotaru
