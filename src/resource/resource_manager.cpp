@@ -6,10 +6,14 @@
 
 namespace hotaru {
 
+ResourceManager::ResourceManager(Driver* driver):
+    driver_(driver)
+{}
+
 Result<Handle<Buffer>> ResourceManager::CreateBuffer(
-    Driver& driver, const BufferDesc& desc)
+    const BufferDesc& desc)
 {
-    auto buffer = driver.CreateBuffer(desc);
+    auto buffer = driver_->CreateBuffer(desc);
     if (!buffer) {
         return Failure(std::move(buffer.error()));
     }

@@ -2,6 +2,7 @@
 #include "entity.h"
 
 #include <entt/entt.hpp>
+#include <spdlog/spdlog.h>
 
 #include <unordered_map>
 
@@ -11,7 +12,7 @@ struct SceneImpl::Impl
 {
     entt::registry registry;
 
-    std::unordered_map<entt::entity, std::unique_ptr<Entity>> entities;
+    std::unordered_map<entt::entity, std::unique_ptr<EntityImpl>> entities;
 };
 
 SceneImpl::SceneImpl():
@@ -43,6 +44,18 @@ void SceneImpl::Destroy(Entity* entity)
     auto entity_impl = static_cast<EntityImpl*>(entity);
     impl_->registry.destroy(entity_impl->ID());
     impl_->entities.erase(entity_impl->ID());
+}
+
+void SceneImpl::TraverseEntity(std::function<void(EntityImpl*)> func)
+{
+    for (auto id : impl_->registry.storage<entt::entity>()) {
+        if (impl_->entities.find(id) == impl_->entities.end()) {
+            SPDLOG_ERROR("Cannot find entity {}", static_cast<uint32_t>(id));
+            return;
+        }
+
+        func(impl_->entities[id].get());
+    }
 }
 
 }

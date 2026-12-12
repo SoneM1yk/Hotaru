@@ -30,8 +30,11 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Vulkan::Vulkan
     volk::volk
     EnTT::EnTT
-    Eigen3::Eigen
     hotaru_shader_headers
+)
+
+target_link_libraries(${PROJECT_NAME} PUBLIC
+    Eigen3::Eigen
 )
 
 if(TARGET volk::volk)

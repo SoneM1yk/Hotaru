@@ -9,8 +9,11 @@
 #include <hotaru/renderer.h>
 #include <hotaru/scene.h>
 #include <hotaru/entity.h>
+#include <hotaru/mesh.h>
+#include <hotaru/view.h>
 
 #include <chrono>
+#include <cstdint>
 
 TEST(VulkanTriangleTest, DrawTriangle)
 {
@@ -59,9 +62,25 @@ TEST(VulkanTriangleTest, DrawTriangle)
         ASSERT_NE(renderer, nullptr);
 
         hotaru::Scene* scene = engine->CreateScene();
-        hotaru::Entity* cube = scene->AddEntity("cube");
+        ASSERT_NE(scene, nullptr);
+        view->SetScene(scene);
 
-        
+        hotaru::Entity* cube = scene->AddEntity("cube");
+        ASSERT_NE(cube, nullptr);
+
+        hotaru::StaticMesh* cube_mesh = engine->CreateStaticMesh("cube_mesh");
+        ASSERT_NE(cube_mesh, nullptr);
+
+        const hotaru::Vertex vertices[] {
+            {{ 0.0f, -0.5f, 0.0f }},
+            {{ 0.5f,  0.5f, 0.0f }},
+            {{-0.5f,  0.5f, 0.0f }},
+        };
+        const uint32_t indices[] {0, 1, 2};
+
+        cube_mesh->SetVertexBuffer(vertices);
+        cube_mesh->SetIndexBuffer(indices);
+        cube->SetStaticMesh(cube_mesh);
 
         constexpr auto kDisplayDuration = std::chrono::seconds(3);
         const auto deadline = std::chrono::steady_clock::now() +

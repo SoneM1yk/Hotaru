@@ -14,6 +14,7 @@ class Driver;
 class CommandList;
 class Pipeline;
 class Program;
+class ViewImpl;
 
 class RendererImpl : public Renderer 
 {
@@ -34,6 +35,7 @@ private:
     std::unique_ptr<Program> program_;
 
     Swapchain* swapchain_ = nullptr;
+    ViewImpl* view_ = nullptr;
     std::optional<Frame> frame_;
 };
 

@@ -23,7 +23,7 @@ public:
 
     [[nodiscard]] VkBuffer NativeHandle() const noexcept;
     [[nodiscard]] BufferUsage Usage() const noexcept override;
-    [[nodiscard]] VkDeviceSize Size() const noexcept;
+    [[nodiscard]] uint32_t Size() const noexcept override;
 
 private:
     Status Upload(const void* data, VkDeviceSize size);

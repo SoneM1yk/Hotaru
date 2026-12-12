@@ -6,17 +6,14 @@
 #include <gtest/gtest.h>
 
 #include <array>
-#include <cstdint>
 #include <span>
 
 namespace hotaru {
 namespace {
 
-std::span<uint8_t> AsBytes(std::array<float, 9>& vertices)
+std::span<const std::byte> AsBytes(const std::array<float, 9>& vertices)
 {
-    return std::span<uint8_t>(
-        reinterpret_cast<uint8_t*>(vertices.data()),
-        vertices.size() * sizeof(float));
+    return std::as_bytes(std::span(vertices));
 }
 
 TEST(VulkanBufferTest, CreatesVertexBuffer)

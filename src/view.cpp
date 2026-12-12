@@ -33,4 +33,9 @@ void ViewImpl::SetScene(Scene* scene)
     scene_ = static_cast<SceneImpl*>(scene);
 }
 
+SceneImpl* ViewImpl::GetScene() const
+{
+    return scene_;
+}
+
 } // namespace hotaru

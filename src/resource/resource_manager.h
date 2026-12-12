@@ -20,8 +20,10 @@ class Driver;
 class ResourceManager
 {
 public:
+    ResourceManager(Driver* driver);
+
     [[nodiscard]] Result<Handle<Buffer>>
-    CreateBuffer(Driver& driver, const BufferDesc& desc);
+    CreateBuffer(const BufferDesc& desc);
 
     [[nodiscard]] Buffer* GetBuffer(Handle<Buffer> handle) noexcept;
     [[nodiscard]] const Buffer* GetBuffer(Handle<Buffer> handle) const noexcept;
@@ -43,6 +45,8 @@ private:
     std::unordered_map<uint32_t, std::unique_ptr<Buffer>> buffers_;
     std::vector<std::unique_ptr<Buffer>> retired_buffers_;
     uint32_t next_slot_ = 0;
+
+    Driver* driver_;
 };
 
 }

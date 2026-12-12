@@ -8,6 +8,7 @@ namespace hotaru{
 class Scene;
 class View;
 class Renderer;
+class StaticMesh;
 
 class Engine
 {
@@ -23,6 +24,9 @@ public:
     Scene* CreateScene();
     View* CreateView(const NativeSurfaceDesc& desc);
     Renderer* CreateRenderer();
+
+    StaticMesh* CreateStaticMesh(std::string_view name);
+    void DestroyStaticMesh(StaticMesh* mesh);
 
 private:
     Engine();

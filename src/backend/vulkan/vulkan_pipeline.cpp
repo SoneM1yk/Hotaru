@@ -3,6 +3,9 @@
 #include "vulkan_program.h"
 #include "vulkan_context.h"
 
+#include <hotaru/mesh.h>
+
+#include <cstddef>
 #include <utility>
 
 #include <volk.h>
@@ -87,12 +90,23 @@ Result<std::unique_ptr<Pipeline>> VulkanPipeline::Create(
     }
 
     // Vertex Input State
+    const VkVertexInputBindingDescription vertex_binding {
+        .binding = 0,
+        .stride = sizeof(Vertex),
+        .inputRate = VK_VERTEX_INPUT_RATE_VERTEX,
+    };
+    const VkVertexInputAttributeDescription vertex_attribute {
+        .location = 0,
+        .binding = 0,
+        .format = VK_FORMAT_R32G32B32_SFLOAT,
+        .offset = offsetof(Vertex, position),
+    };
     VkPipelineVertexInputStateCreateInfo vertex_input_info {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
-        .vertexBindingDescriptionCount = 0,
-        .pVertexBindingDescriptions = nullptr,
-        .vertexAttributeDescriptionCount = 0,
-        .pVertexAttributeDescriptions = nullptr
+        .vertexBindingDescriptionCount = 1,
+        .pVertexBindingDescriptions = &vertex_binding,
+        .vertexAttributeDescriptionCount = 1,
+        .pVertexAttributeDescriptions = &vertex_attribute
     };
 
     // Input Assembly State

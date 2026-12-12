@@ -19,10 +19,11 @@ public:
     Status Resize(const Extent& ext) override;
 
     void SetScene(Scene* scene) override;
+    SceneImpl* GetScene() const;
 
 private:
     std::unique_ptr<Swapchain> swapchain_;
-    SceneImpl* scene_;
+    SceneImpl* scene_ = nullptr;
 };
 
 }

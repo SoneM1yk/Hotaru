@@ -13,11 +13,9 @@
 namespace hotaru {
 namespace {
 
-std::span<uint8_t> AsBytes(std::array<float, 9>& data)
+std::span<const std::byte> AsBytes(const std::array<float, 9>& vertices)
 {
-    return std::span<uint8_t>(
-        reinterpret_cast<uint8_t*>(data.data()),
-        data.size() * sizeof(float));
+    return std::as_bytes(std::span(vertices));
 }
 
 TEST(ResourceManagerTest, CreatesAndDestroysBuffers)
@@ -26,7 +24,7 @@ TEST(ResourceManagerTest, CreatesAndDestroysBuffers)
     ASSERT_TRUE(context.has_value()) << context.error().message;
 
     VulkanDriver driver(*context);
-    ResourceManager resources;
+    ResourceManager resources(&driver);
     std::array<float, 9> vertices {
         -0.5f, -0.5f, 0.0f,
          0.5f, -0.5f, 0.0f,
@@ -37,7 +35,7 @@ TEST(ResourceManagerTest, CreatesAndDestroysBuffers)
         .data = AsBytes(vertices),
     };
 
-    const auto handle = resources.CreateBuffer(driver, desc);
+    const auto handle = resources.CreateBuffer(desc);
 
     ASSERT_TRUE(handle.has_value()) << handle.error().message;
     ASSERT_TRUE(handle->IsValid());
@@ -57,13 +55,13 @@ TEST(ResourceManagerTest, PropagatesCreationFailures)
     ASSERT_TRUE(context.has_value()) << context.error().message;
 
     VulkanDriver driver(*context);
-    ResourceManager resources;
+    ResourceManager resources(&driver);
     BufferDesc desc {
         .usage = BufferUsage::VERTEX,
         .data = {},
     };
 
-    const auto handle = resources.CreateBuffer(driver, desc);
+    const auto handle = resources.CreateBuffer(desc);
 
     ASSERT_FALSE(handle.has_value());
     EXPECT_EQ(handle.error().code, ErrorCode::InvalidArgument);
@@ -75,16 +73,16 @@ TEST(ResourceManagerTest, CreatesIndexBuffers)
     ASSERT_TRUE(context.has_value()) << context.error().message;
 
     VulkanDriver driver(*context);
-    ResourceManager resources;
+    ResourceManager resources(&driver);
     std::array<uint32_t, 3> indices {0, 1, 2};
     BufferDesc desc {
         .usage = BufferUsage::INDEX,
-        .data = std::span<uint8_t>(
-            reinterpret_cast<uint8_t*>(indices.data()),
+        .data = std::span<const std::byte>(
+            reinterpret_cast<const std::byte*>(indices.data()),
             indices.size() * sizeof(uint32_t)),
     };
 
-    const auto handle = resources.CreateBuffer(driver, desc);
+    const auto handle = resources.CreateBuffer(desc);
 
     ASSERT_TRUE(handle.has_value()) << handle.error().message;
     const Buffer* buffer = resources.GetBuffer(*handle);

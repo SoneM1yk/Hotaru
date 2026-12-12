@@ -1,13 +1,19 @@
 #pragma once
 
+#include <Eigen/Geometry>
+
 namespace hotaru {
 
-class Mesh;
+class StaticMesh;
 
 class Entity
 {
 public:
-    virtual void SetMesh(Mesh* mesh);
+    virtual ~Entity() {}
+    virtual void SetStaticMesh(StaticMesh* mesh) = 0;
+    virtual void SetTranslate(Eigen::Vector3f vec) = 0;
+    virtual void SetRotation(Eigen::Quaternionf rot) = 0;
+    virtual void SetScale(Eigen::Vector3f scale) = 0;
 };
 
 }

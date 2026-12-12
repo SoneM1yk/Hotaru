@@ -162,7 +162,7 @@ BufferUsage VulkanBuffer::Usage() const noexcept
     return usage_;
 }
 
-VkDeviceSize VulkanBuffer::Size() const noexcept
+uint32_t VulkanBuffer::Size() const noexcept
 {
     return size_;
 }

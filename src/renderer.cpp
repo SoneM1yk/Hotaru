@@ -10,6 +10,10 @@
 #include "backend/pipeline.h"
 #include "backend/program.h"
 #include "backend/swapchain.h"
+#include "ecs/scene.h"
+#include "ecs/entity.h"
+#include "resource/mesh.h"
+#include "resource/resource_manager.h"
 
 #include <spdlog/spdlog.h>
 
@@ -43,8 +47,8 @@ bool RendererImpl::BeginFrame(View* view)
     if (view == nullptr) {
         return false;
     }
-    auto view_impl = static_cast<ViewImpl*>(view);
-    swapchain_ = view_impl->GetSwapchain();
+    view_ = static_cast<ViewImpl*>(view);
+    swapchain_ = view_->GetSwapchain();
     if (auto res = swapchain_->AcquireFrame(); res) {
         frame_ = std::move(res.value());
     }
@@ -74,7 +78,8 @@ bool RendererImpl::BeginFrame(View* view)
 
 void RendererImpl::Render()
 {
-    if (!frame_.has_value() || pipeline_ == nullptr) {
+    if (!frame_.has_value() || pipeline_ == nullptr ||
+        command_list_ == nullptr) {
         return;
     }
 
@@ -82,7 +87,37 @@ void RendererImpl::Render()
     RenderPassDesc desc{};
     command_list->BeginRenderPass(*frame_, desc);
     command_list->BindPipeline(pipeline_.get());
-    command_list->Draw(3);
+
+    SceneImpl* scene = view_ != nullptr ? view_->GetScene() : nullptr;
+    if (scene != nullptr) {
+        scene->TraverseEntity([&] (EntityImpl* entity) {
+            if (entity == nullptr) {
+                return;
+            }
+
+            StaticMeshImpl* mesh = entity->GetStaticMesh();
+            if (mesh == nullptr) {
+                return;
+            }
+
+            const Buffer* vertex_buffer = mesh->GetVertexBuffer();
+            if (vertex_buffer == nullptr || mesh->VertexCount() == 0) {
+                return;
+            }
+
+            command_list->BindVertexBuffer(vertex_buffer);
+
+            const Buffer* index_buffer = mesh->GetIndexBuffer();
+            if (index_buffer != nullptr && mesh->IndexCount() > 0) {
+                command_list->BindIndexBuffer(index_buffer);
+                command_list->DrawIndexed(mesh->IndexCount());
+            }
+            else {
+                command_list->Draw(mesh->VertexCount());
+            }
+        });
+    }
+
     command_list->EndRenderPass();
 }
 

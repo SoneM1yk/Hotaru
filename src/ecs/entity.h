@@ -6,6 +6,8 @@
 
 namespace hotaru {
 
+class StaticMeshImpl;
+
 class EntityImpl: public Entity 
 {
 public:
@@ -17,10 +19,18 @@ public:
 
     void SetName(std::string_view name);
 
+    virtual void SetStaticMesh(StaticMesh* mesh) override;
+    virtual void SetTranslate(Eigen::Vector3f vec) override;
+    virtual void SetRotation(Eigen::Quaternionf rot) override;
+    virtual void SetScale(Eigen::Vector3f scale) override;
+
+    StaticMeshImpl* GetStaticMesh() const;
+
 private:
     entt::registry& registry_;
     entt::entity id_;
     std::string name_;
+    StaticMeshImpl* mesh_ = nullptr;
 };
 
 }
