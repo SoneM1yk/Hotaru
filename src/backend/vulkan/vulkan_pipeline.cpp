@@ -6,6 +6,7 @@
 #include <hotaru/mesh.h>
 
 #include <cstddef>
+#include <vector>
 #include <utility>
 
 #include <volk.h>
@@ -32,6 +33,31 @@ VkFormat ToVkFormat(ColorFormat format) noexcept
     return VK_FORMAT_UNDEFINED;
 }
 
+VkDescriptorType ToVkDescriptorType(DescriptorType type) noexcept
+{
+    switch (type) {
+        case DescriptorType::UniformBuffer:
+            return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    }
+
+    return VK_DESCRIPTOR_TYPE_MAX_ENUM;
+}
+
+uint32_t ToVkShaderStageFlags(uint32_t stages) noexcept
+{
+    VkShaderStageFlags result = 0;
+    if ((stages & (uint32_t)ShaderStage::VERTEX) != 0) {
+        result |= VK_SHADER_STAGE_VERTEX_BIT;
+    }
+    if ((stages & (uint32_t)ShaderStage::FRAGMENT) != 0) {
+        result |= VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
+    if ((stages & (uint32_t)ShaderStage::COMPUTE) != 0) {
+        result |= VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+    return result;
+}
+
 } // namespace
 
 VulkanPipeline::VulkanPipeline(
@@ -49,6 +75,10 @@ VulkanPipeline::~VulkanPipeline()
     if (layout_ != VK_NULL_HANDLE) {
         vkDestroyPipelineLayout(
             context_->Device(), layout_, nullptr);
+    }
+    if (descriptor_set_layout_ != VK_NULL_HANDLE) {
+        vkDestroyDescriptorSetLayout(
+            context_->Device(), descriptor_set_layout_, nullptr);
     }
 }
 
@@ -78,15 +108,67 @@ Result<std::unique_ptr<Pipeline>> VulkanPipeline::Create(
                        "Program belongs to a different backend");
     }
 
+    if (!program->IsReady()) {
+        return Failure(
+            ErrorCode::InvalidArgument,
+            "A graphics pipeline requires vertex and fragment shaders");
+    }
     const VkShaderModule vertex_shader =
         program->Shader(ShaderStage::VERTEX);
     const VkShaderModule fragment_shader =
         program->Shader(ShaderStage::FRAGMENT);
-    if (vertex_shader == VK_NULL_HANDLE ||
-        fragment_shader == VK_NULL_HANDLE) {
-        return Failure(
-            ErrorCode::InvalidArgument,
-            "A graphics pipeline requires vertex and fragment shaders");
+
+    std::vector<VkDescriptorSetLayoutBinding> descriptor_bindings;
+    descriptor_bindings.reserve(desc.descriptor_bindings.size());
+    for (size_t i = 0; i < desc.descriptor_bindings.size(); ++i) {
+        const DescriptorBindingDesc& binding = desc.descriptor_bindings[i];
+        if (binding.count == 0) {
+            return Failure(ErrorCode::InvalidArgument,
+                           "A descriptor binding requires at least one item");
+        }
+        if (binding.stages == 0) {
+            return Failure(ErrorCode::InvalidArgument,
+                           "A descriptor binding requires a shader stage");
+        }
+        for (size_t j = 0; j < i; ++j) {
+            if (desc.descriptor_bindings[j].binding == binding.binding) {
+                return Failure(ErrorCode::InvalidArgument,
+                               "Descriptor bindings must be unique");
+            }
+        }
+
+        const VkDescriptorType descriptor_type =
+            ToVkDescriptorType(binding.type);
+        const VkShaderStageFlags stage_flags =
+            ToVkShaderStageFlags(binding.stages);
+        if (descriptor_type == VK_DESCRIPTOR_TYPE_MAX_ENUM ||
+            stage_flags == 0) {
+            return Failure(ErrorCode::InvalidArgument,
+                           "Unsupported descriptor binding");
+        }
+
+        descriptor_bindings.push_back(VkDescriptorSetLayoutBinding {
+            .binding = binding.binding,
+            .descriptorType = descriptor_type,
+            .descriptorCount = binding.count,
+            .stageFlags = stage_flags,
+            .pImmutableSamplers = nullptr,
+        });
+    }
+
+    if (!descriptor_bindings.empty()) {
+        VkDescriptorSetLayoutCreateInfo descriptor_layout_info {
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+            .bindingCount =
+                static_cast<uint32_t>(descriptor_bindings.size()),
+            .pBindings = descriptor_bindings.data(),
+        };
+        if (vkCreateDescriptorSetLayout(context->Device(),
+                &descriptor_layout_info, nullptr,
+                &pipeline->descriptor_set_layout_) != VK_SUCCESS) {
+            return Failure(ErrorCode::InitializationFailed,
+                           "Failed to create Vulkan descriptor set layout");
+        }
     }
 
     // Vertex Input State
@@ -192,8 +274,14 @@ Result<std::unique_ptr<Pipeline>> VulkanPipeline::Create(
     };
 
     // Layout
+    const VkDescriptorSetLayout set_layout =
+        pipeline->descriptor_set_layout_;
     VkPipelineLayoutCreateInfo layout_info {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount =
+            set_layout != VK_NULL_HANDLE ? 1u : 0u,
+        .pSetLayouts =
+            set_layout != VK_NULL_HANDLE ? &set_layout : nullptr,
     };
 
     VkResult vk_result = vkCreatePipelineLayout(
@@ -238,10 +326,6 @@ Result<std::unique_ptr<Pipeline>> VulkanPipeline::Create(
         nullptr, &pipeline->pipeline_);
     if (vk_result != VK_SUCCESS) {
         pipeline->pipeline_ = VK_NULL_HANDLE;
-        vkDestroyPipelineLayout(
-            pipeline->context_->Device(), pipeline->layout_,
-            nullptr);
-        pipeline->layout_ = VK_NULL_HANDLE;
         return Failure(ErrorCode::InitializationFailed,
                        "Failed to create Vulkan graphics pipeline");
     }
@@ -262,6 +346,17 @@ PipelineKind VulkanPipeline::Kind() const noexcept
 VkPipeline VulkanPipeline::NativeHandle() const noexcept
 {
     return pipeline_;
+}
+
+VkPipelineLayout VulkanPipeline::NativeLayout() const noexcept
+{
+    return layout_;
+}
+
+VkDescriptorSetLayout
+VulkanPipeline::NativeDescriptorSetLayout() const noexcept
+{
+    return descriptor_set_layout_;
 }
 
 } // namespace hotaru

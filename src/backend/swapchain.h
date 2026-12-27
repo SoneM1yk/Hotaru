@@ -10,6 +10,8 @@ namespace hotaru {
 class Swapchain
 {
 public:
+    static constexpr uint32_t kFramesInFlight = 2;
+
     virtual ~Swapchain() = default;
 
     virtual Status Resize(const Extent& ext) = 0;

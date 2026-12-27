@@ -37,7 +37,14 @@ Status RendererImpl::Init(Driver* driver)
     TRY_STATUS(program_->
         SetShader(ShaderStage::FRAGMENT, shaders::DefaultFrag()));
 
-    command_list_ = TRY(driver->CreateCommandList());
+    for (int i = 0; i < Swapchain::kFramesInFlight; i++) {
+        auto list = driver_->CreateCommandList();
+        if (!list) {
+            return Failure(ErrorCode::RuntimeError,
+                "Failed to create command list!");
+        }
+        command_lists_.push_back(std::move(list.value()));
+    }
 
     return {};
 }
@@ -58,9 +65,18 @@ bool RendererImpl::BeginFrame(View* view)
     }
 
     if (pipeline_ == nullptr) {
+        const DescriptorBindingDesc descriptor_bindings[] {
+            {
+                .binding = 0,
+                .type = DescriptorType::UniformBuffer,
+                .count = 1,
+                .stages = static_cast<uint32_t>(ShaderStage::VERTEX),
+            },
+        };
         PipelineDesc desc {
             .program = program_.get(),
             .color_format = frame_->desc.color_format,
+            .descriptor_bindings = descriptor_bindings,
         };
         auto pipeline = driver_->CreatePipeline(desc);
         if (!pipeline) {
@@ -72,18 +88,20 @@ bool RendererImpl::BeginFrame(View* view)
         pipeline_ = std::move(pipeline.value());
     }
 
-    command_list_->Begin();
+    // AcquireFrame waited for this slot's fence, independent of image_index.
+    current_command_list_ = command_lists_.at(frame_->frame_index).get();
+    current_command_list_->Begin();
     return true;
 }
 
 void RendererImpl::Render()
 {
     if (!frame_.has_value() || pipeline_ == nullptr ||
-        command_list_ == nullptr) {
+        current_command_list_ == nullptr) {
         return;
     }
 
-    auto command_list = command_list_.get();
+    auto command_list = current_command_list_;
     RenderPassDesc desc{};
     command_list->BeginRenderPass(*frame_, desc);
     command_list->BindPipeline(pipeline_.get());
@@ -127,7 +145,8 @@ void RendererImpl::EndFrame()
         return;
     }
 
-    auto command_list = command_list_.get();
+    auto command_list = current_command_list_;
+    current_command_list_ = nullptr;
     command_list->End();
 
     Status status = driver_->Submit(command_list, *frame_);

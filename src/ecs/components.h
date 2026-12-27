@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Eigen/Core>
+#include <Eigen/Geometry>
 
 #include <string>
 
@@ -14,6 +14,7 @@ struct MeshComponent
 struct TransformComponent
 {
     Eigen::Vector3f translate;
+    Eigen::Quaternionf rotation;
     Eigen::Vector3f scale;
 };
 

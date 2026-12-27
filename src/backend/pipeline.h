@@ -1,13 +1,14 @@
 #pragma once
 
 #include "frame.h"
+#include "program.h"
 
 #include <hotaru/config.h>
 #include <hotaru/result.h>
 
-namespace hotaru {
+#include <span>
 
-class Program;
+namespace hotaru {
 
 enum class PipelineKind
 {
@@ -15,11 +16,25 @@ enum class PipelineKind
     Compute,
 };
 
+enum class DescriptorType
+{
+    UniformBuffer,
+};
+
+struct DescriptorBindingDesc
+{
+    uint32_t binding = 0;
+    DescriptorType type = DescriptorType::UniformBuffer;
+    uint32_t count = 1;
+    uint32_t stages = 0;
+};
+
 struct PipelineDesc
 {
     PipelineKind kind = PipelineKind::Graphics;
     const Program* program = nullptr;
     ColorFormat color_format = ColorFormat::UNDEFINED;
+    std::span<const DescriptorBindingDesc> descriptor_bindings;
 };
 
 class Pipeline

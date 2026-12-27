@@ -28,6 +28,8 @@ public:
     PipelineKind Kind() const noexcept override;
 
     [[nodiscard]] VkPipeline NativeHandle() const noexcept;
+    [[nodiscard]] VkPipelineLayout NativeLayout() const noexcept;
+    [[nodiscard]] VkDescriptorSetLayout NativeDescriptorSetLayout() const noexcept;
 
 private:
     VulkanPipeline(std::shared_ptr<VulkanContext> context, PipelineKind kind);
@@ -36,6 +38,7 @@ private:
     PipelineKind kind_;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout descriptor_set_layout_ = VK_NULL_HANDLE;
 };
 
 } // namespace hotaru

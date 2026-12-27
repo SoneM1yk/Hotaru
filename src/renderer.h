@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace hotaru {
 
@@ -31,7 +32,8 @@ public:
 private:
     Driver* driver_ = nullptr;
     std::unique_ptr<Pipeline> pipeline_;
-    std::unique_ptr<CommandList> command_list_;
+    std::vector<std::unique_ptr<CommandList>> command_lists_;
+    CommandList* current_command_list_ = nullptr;
     std::unique_ptr<Program> program_;
 
     Swapchain* swapchain_ = nullptr;

@@ -36,6 +36,14 @@ VkShaderModule VulkanProgram::Shader(ShaderStage stage) const noexcept
     return shader != shaders_.end() ? shader->second : VK_NULL_HANDLE;
 }
 
+bool VulkanProgram::IsReady() const noexcept
+{
+    return shaders_.find(ShaderStage::VERTEX) != shaders_.end() &&
+        shaders_.at(ShaderStage::VERTEX) != VK_NULL_HANDLE &&
+        shaders_.find(ShaderStage::FRAGMENT) != shaders_.end() &&
+        shaders_.at(ShaderStage::FRAGMENT) != VK_NULL_HANDLE;
+}
+
 Status VulkanProgram::SetShader(ShaderStage stage, 
     std::span<const uint8_t> source) 
 {
@@ -81,8 +89,26 @@ Status VulkanProgram::SetShader(ShaderStage stage,
         .pName = "main",
     };
 
-
     return {};
+}
+
+std::vector<VulkanProgram::UniformItem> VulkanProgram::Layout()
+{
+    std::vector<UniformItem> res;
+
+
+
+    return res;
+}
+
+Result<VulkanProgram::UniformItem> 
+VulkanProgram::GetUniform(const std::string& name)
+{
+    if (uniforms_.find(name) == uniforms_.end()) {
+        return Failure(ErrorCode::InvalidArgument, 
+            "Uniform variable not found!");
+    }
+    return uniforms_.at(name);
 }
 
 } // namespace hotaru

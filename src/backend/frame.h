@@ -40,6 +40,7 @@ struct RenderPassDesc
 struct Frame final
 {
     Swapchain* swapchain = nullptr;
+    uint32_t frame_index = 0;
     uint32_t image_index = 0;
     FrameDesc desc{};
 };

@@ -91,11 +91,16 @@ TEST(VulkanTriangleTest, DrawTriangle)
             glfwPollEvents();
             SCOPED_TRACE("frame " + std::to_string(frame_index));
             ASSERT_TRUE(renderer->BeginFrame(view));
+            if (frame_index == 0) {
+                EXPECT_FALSE(renderer->BeginFrame(view));
+            }
             renderer->Render();
             renderer->EndFrame();
             ++frame_index;
             glfwWaitEventsTimeout(1.0 / 60.0);
         }
+        // Exercise both in-flight slots and at least one reuse.
+        EXPECT_GE(frame_index, 3u);
     }
 
     glfwDestroyWindow(window);

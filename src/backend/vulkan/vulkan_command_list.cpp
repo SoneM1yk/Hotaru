@@ -388,6 +388,11 @@ void VulkanCommandList::BindIndexBuffer(const Buffer* buffer)
     impl_->index_buffer_bound = true;
 }
 
+void VulkanCommandList::SetUniform(std::string_view name, const Buffer* buffer)
+{
+    
+}
+
 void VulkanCommandList::Draw(uint32_t vertex_count, uint32_t first_vertex)
 {
     if (!impl_->in_render_pass) {

@@ -34,6 +34,14 @@ TEST(VulkanInitTest, EnablesDynamicRendering)
     EXPECT_TRUE((*context)->DynamicRenderingEnabled());
 }
 
+TEST(VulkanInitTest, CreatesDescriptorPool)
+{
+    auto context = hotaru::VulkanContext::Create(hotaru::SurfaceType::NONE);
+
+    ASSERT_TRUE(context.has_value()) << context.error().message;
+    EXPECT_NE((*context)->DescriptorPool(), VK_NULL_HANDLE);
+}
+
 TEST(VulkanInitTest, MissingPlatformSurfaceExtensionFailsClearly)
 {
     hotaru::AppConfig config;

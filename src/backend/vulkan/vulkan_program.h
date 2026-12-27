@@ -32,11 +32,17 @@ public:
     virtual Status SetShader(ShaderStage stage, 
         std::span<const uint8_t> source) override;
 
+    virtual std::vector<UniformItem> Layout() override;
+    Result<UniformItem> GetUniform(const std::string& name);
+
+    bool IsReady() const noexcept;
+
 private:
     explicit VulkanProgram(std::shared_ptr<VulkanContext> context);
 
     std::shared_ptr<VulkanContext> context_;
     std::unordered_map<ShaderStage, VkShaderModule> shaders_;
+    std::unordered_map<std::string, UniformItem> uniforms_;
 };
 
 } // namespace hotaru

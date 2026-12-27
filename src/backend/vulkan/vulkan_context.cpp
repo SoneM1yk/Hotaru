@@ -27,6 +27,8 @@ constexpr const char* kWin32SurfaceExtensionName = "VK_KHR_win32_surface";
 constexpr const char* kDynamicRenderingExtensionName =
     "VK_KHR_dynamic_rendering";
 constexpr uint32_t kTargetApiVersion = VK_API_VERSION_1_3;
+constexpr uint32_t kMaxDescriptorSets = 128;
+constexpr uint32_t kMaxUniformBufferDescriptors = 256;
 
 bool HasExtension(const std::vector<VkExtensionProperties>& extensions,
                   std::string_view name)
@@ -194,6 +196,11 @@ struct VulkanContext::Impl
             vmaDestroyAllocator(allocator);
         }
 
+        if (descriptor_pool != VK_NULL_HANDLE && device != VK_NULL_HANDLE) {
+            vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
+            descriptor_pool = VK_NULL_HANDLE;
+        }
+
         if (device != VK_NULL_HANDLE) {
             vkDestroyDevice(device, nullptr);
             device = VK_NULL_HANDLE;
@@ -236,6 +243,7 @@ struct VulkanContext::Impl
     uint32_t api_version = VK_API_VERSION_1_0;
     std::vector<QueueInfo> queues;
     VkCommandPool command_pool = VK_NULL_HANDLE;
+    VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
     ::VmaAllocator allocator = VK_NULL_HANDLE;
 
     bool dynamic_rendering_enabled = false;
@@ -311,6 +319,40 @@ VkCommandPool VulkanContext::CommandPool() const noexcept
     return impl_->command_pool;
 }
 
+VkDescriptorPool VulkanContext::DescriptorPool() const noexcept
+{
+    return impl_->descriptor_pool;
+}
+
+Result<VkDescriptorSet> VulkanContext::AllocateDescriptorSet(
+    VkDescriptorSetLayout layout) const
+{
+    if (layout == VK_NULL_HANDLE) {
+        return Failure(ErrorCode::InvalidArgument,
+                       "Descriptor set layout is null");
+    }
+    if (impl_->descriptor_pool == VK_NULL_HANDLE) {
+        return Failure(ErrorCode::InvalidState,
+                       "Descriptor pool is not initialized");
+    }
+
+    VkDescriptorSetAllocateInfo allocate_info {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .descriptorPool = impl_->descriptor_pool,
+        .descriptorSetCount = 1,
+        .pSetLayouts = &layout,
+    };
+
+    VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
+    if (vkAllocateDescriptorSets(
+            impl_->device, &allocate_info, &descriptor_set) != VK_SUCCESS) {
+        return Failure(ErrorCode::RuntimeError,
+                       "Failed to allocate descriptor set");
+    }
+
+    return descriptor_set;
+}
+
 Status VulkanContext::Init()
 {
     if (volkInitialize() != VK_SUCCESS) {
@@ -329,7 +371,8 @@ Status VulkanContext::Init()
             volkLoadDevice(impl_->device);
             return Status{}; })
         .and_then([this] { return InitializeAllocator(); })
-        .and_then([this] { return InitializeCommandPool(); });
+        .and_then([this] { return InitializeCommandPool(); })
+        .and_then([this] { return InitializeDescriptorPool(); });
         !status
     ) {
         impl_->Destroy();
@@ -743,7 +786,7 @@ Status VulkanContext::InitializeCommandPool()
 {
     VkCommandPoolCreateInfo create_info {
         .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-        .flags = 0,
+        .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
         .queueFamilyIndex = GraphicsQueueFamily(),
     };
 
@@ -751,6 +794,31 @@ Status VulkanContext::InitializeCommandPool()
             nullptr, &impl_->command_pool) != VK_SUCCESS) {
         return Failure(ErrorCode::InitializationFailed, 
             "Failed to create vulkan command pool!");
+    }
+
+    return {};
+}
+
+Status VulkanContext::InitializeDescriptorPool()
+{
+    VkDescriptorPoolSize pool_size {
+        .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+        .descriptorCount = kMaxUniformBufferDescriptors,
+    };
+
+    VkDescriptorPoolCreateInfo create_info {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+        .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
+        .maxSets = kMaxDescriptorSets,
+        .poolSizeCount = 1,
+        .pPoolSizes = &pool_size,
+    };
+
+    if (vkCreateDescriptorPool(Device(), &create_info, nullptr,
+            &impl_->descriptor_pool) != VK_SUCCESS) {
+        impl_->descriptor_pool = VK_NULL_HANDLE;
+        return Failure(ErrorCode::InitializationFailed,
+                       "Failed to create descriptor pool");
     }
 
     return {};

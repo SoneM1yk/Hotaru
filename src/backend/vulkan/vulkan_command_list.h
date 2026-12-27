@@ -35,6 +35,7 @@ public:
     void BindPipeline(const Pipeline* pipeline) override;
     void BindVertexBuffer(const Buffer* buffer) override;
     void BindIndexBuffer(const Buffer* buffer) override;
+    void SetUniform(std::string_view name, const Buffer* buffer) override;
     void Draw(uint32_t vertex_count, uint32_t first_vertex = 0) override;
     void DrawIndexed(
         uint32_t index_count, uint32_t first_index = 0) override;

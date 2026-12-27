@@ -42,6 +42,9 @@ public:
     [[nodiscard]] SurfaceType RequestedSurfaceType() const noexcept;
     [[nodiscard]] bool DynamicRenderingEnabled() const noexcept;
     [[nodiscard]] VkCommandPool CommandPool() const noexcept;
+    [[nodiscard]] VkDescriptorPool DescriptorPool() const noexcept;
+    [[nodiscard]] Result<VkDescriptorSet> AllocateDescriptorSet(
+        VkDescriptorSetLayout layout) const;
 
 private:
     explicit VulkanContext(SurfaceType surface_type);
@@ -53,6 +56,7 @@ private:
     Status CreateLogicalDevice();
     Status InitializeAllocator();
     Status InitializeCommandPool();
+    Status InitializeDescriptorPool();
 
     struct Impl;
     std::unique_ptr<Impl> impl_;

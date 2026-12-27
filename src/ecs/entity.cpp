@@ -45,20 +45,37 @@ StaticMeshImpl* EntityImpl::GetStaticMesh() const
     return mesh_;
 }
 
-void EntityImpl::SetTranslate(Eigen::Vector3f vec)
+void EntityImpl::EnsureTransformComponent()
 {
+    if (!registry_.all_of<TransformComponent>(ID())) {
+        registry_.emplace<TransformComponent>(ID(), TransformComponent{});
+    }
+}
 
+void EntityImpl::SetTranslation(Eigen::Vector3f vec)
+{
+    EnsureTransformComponent();
+    auto& transform = registry_.get<TransformComponent>(ID());
+    transform.translate = vec;
 }
 
 void EntityImpl::SetRotation(Eigen::Quaternionf rot)
 {
-
+    EnsureTransformComponent();
+    auto& transform = registry_.get<TransformComponent>(ID());
+    transform.rotation = rot;
 }
 
 void EntityImpl::SetScale(Eigen::Vector3f scale)
 {
-
+    EnsureTransformComponent();
+    auto& transform = registry_.get<TransformComponent>(ID());
+    transform.scale = scale;
 }
 
+TransformComponent EntityImpl::GetTransform() const
+{
+    return registry_.get<TransformComponent>(ID());
+}
 
 }

@@ -11,7 +11,6 @@
 #include <limits>
 #include <optional>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include <spdlog/spdlog.h>
@@ -21,7 +20,7 @@ namespace hotaru {
 
 namespace {
 
-ColorFormat ToColorFormat(VkFormat format) noexcept
+    ColorFormat ToColorFormat(VkFormat format) noexcept
 {
     switch (format) {
         case VK_FORMAT_B8G8R8A8_UNORM:
@@ -101,10 +100,9 @@ struct VulkanSwapchain::Impl
         VkFence in_flight_fence = VK_NULL_HANDLE;
     };
 
-    static constexpr size_t kFramesInFlight = 2;
     std::vector<FrameSync> frame_sync;
     std::vector<VkSemaphore> render_finished_sems;
-    size_t current_frame = 0;
+    uint32_t current_frame = 0;
 
     std::optional<Frame> acquired_frame;
     FrameSynchronization acquired_sync;
@@ -130,8 +128,7 @@ Result<std::unique_ptr<Swapchain>> VulkanSwapchain::Create(
         return std::unexpected(std::move(status.error()));
     }
 
-    std::unique_ptr<Swapchain> result(std::move(swapchain));
-    return result;
+    return swapchain;
 }
 
 Status VulkanSwapchain::Init()
@@ -139,10 +136,6 @@ Status VulkanSwapchain::Init()
     if (impl_->context->RequestedSurfaceType() != SurfaceType::WAYLAND) {
         return Failure(ErrorCode::Unsupported,
                        "The active Vulkan driver was not configured for Wayland");
-    }
-    if (!std::holds_alternative<WaylandSurfaceDesc>(impl_->surface_desc)) {
-        return Failure(ErrorCode::InvalidArgument,
-                       "Expected a Wayland surface description");
     }
 
     if (Status status = CreateSurface()
@@ -294,7 +287,7 @@ Status VulkanSwapchain::Init()
         .flags = VK_FENCE_CREATE_SIGNALED_BIT,
     };
 
-    impl_->frame_sync.resize(Impl::kFramesInFlight);
+    impl_->frame_sync.resize(kFramesInFlight);
     impl_->current_frame = 0;
     for (Impl::FrameSync& sync : impl_->frame_sync) {
         if (vkCreateSemaphore(impl_->context->Device(), &semaphore_info,
@@ -506,6 +499,7 @@ Result<Frame> VulkanSwapchain::AcquireFrame()
     };
     impl_->acquired_frame = Frame{
         .swapchain = this,
+        .frame_index = impl_->current_frame,
         .image_index = image_index,
         .desc = {
             .extent = {
@@ -544,7 +538,7 @@ Status VulkanSwapchain::Present(const Frame& frame)
             "Failed to present the frame!");
     }
     impl_->current_frame =
-        (impl_->current_frame + 1) % Impl::kFramesInFlight;
+        (impl_->current_frame + 1) % kFramesInFlight;
     return {};
 }
 
@@ -555,6 +549,7 @@ Status VulkanSwapchain::ValidateFrame(const Frame& frame) const
                        "Frame does not belong to this swapchain");
     }
     if (!impl_->acquired_frame.has_value() ||
+        frame.frame_index != impl_->acquired_frame->frame_index ||
         frame.image_index != impl_->acquired_frame->image_index) {
         return Failure(ErrorCode::InvalidState,
                        "Frame is not currently acquired");
